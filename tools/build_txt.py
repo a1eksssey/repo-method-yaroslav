@@ -85,7 +85,11 @@ def render(root):
     if ext_version != version:
         raise ValueError("Skill versions disagree")
 
-    intro = f"Назови версию первой: {version}. Затем скажи приветствие ниже."
+    intro = (
+        f"Назови версию первой: {version}. Затем скажи приветствие ниже. "
+        "Говори простым русским языком, объясняй последствия, "
+        "задавай по одному вопросу и жди ответа."
+    )
     greeting = section(skill, "Приветствие при осмотре")
     safety, report, copies, platform = (ref(name) for name in (
         "safety", "report", "copies", "platform"
@@ -105,9 +109,9 @@ def render(root):
 
     return {
         "New.txt": standalone(intro, opening, gate, ref("new"), ref("brain"), templates=templates),
-        "Find.txt": standalone(intro, greeting, opening, gate, find, platform, card, report),
+        "Find.txt": standalone(intro, greeting, opening, gate, safety, find, platform, card, report),
         "Codex-Recovery-RU.txt": standalone(
-            intro, greeting, opening, gate, ref("recover"), safety,
+            intro, greeting, opening, gate, safety, ref("recover"),
             "## 2. Сравнение версий\n\n" + section(find, "2. Сравнение версий"),
             platform, copies, backup, ref("brain"), report, templates=templates,
         ),
