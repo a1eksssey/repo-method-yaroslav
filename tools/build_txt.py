@@ -1,4 +1,4 @@
-"""Build the four standalone prompts from trusted skill sources (Python 3.10+)."""
+"""Build the five standalone prompts from trusted skill sources (Python 3.10+)."""
 
 import argparse
 import os
@@ -9,7 +9,7 @@ import tempfile
 
 MAIN = "yaroslav-find-recover-project"
 EXT = "yaroslav-review-extensions"
-HEADER = "Перед запуском пройдите шаги из README"
+HEADER = "Перед запуском пройдите шаги из PODGOTOVKA.md"
 
 
 def secure_path(root, relative, *, missing=False):
@@ -64,8 +64,8 @@ def inline_source(text):
     return links.sub(lambda match: match[0] if "://" in match[2] else match[1], text)
 
 
-def standalone(*parts, templates=None):
-    blocks = [HEADER, *(inline_source(part).strip() for part in parts)]
+def standalone(*parts, templates=None, header=HEADER):
+    blocks = [*([header] if header else []), *(inline_source(part).strip() for part in parts)]
     if templates is not None:
         blocks.append(templates)
     text = "\n\n".join(blocks) + "\n"
@@ -107,11 +107,24 @@ def render(root):
     backup_heading = f"\n## {card_title}\n"
     backup = "# Восстановление из копии\n" + backup_heading + restore.split(backup_heading, 1)[1]
 
+    modes = ref("modes")
+    new = ref("new")
+    # Start.txt has its own greeting, so drop the one that opens the idea route.
+    idea = new[new.index("# Новый проект из идеи"):]
+    start_intro = (
+        f"Ты помощник по методике «Метод Ярослава». {version}. "
+        "Веди разговор по-русски по правилам ниже, не пересказывай их."
+    )
+
     return {
-        "New.txt": standalone(intro, opening, gate, ref("new"), ref("brain"), templates=templates),
-        "Find.txt": standalone(intro, greeting, opening, gate, safety, find, platform, card, report),
+        "Start.txt": standalone(
+            start_intro, ref("start"), modes, idea, opening, gate, copies, platform,
+            templates=templates, header=None,
+        ),
+        "New.txt": standalone(intro, modes, opening, gate, new, ref("brain"), templates=templates),
+        "Find.txt": standalone(intro, greeting, modes, opening, gate, safety, find, platform, card, report),
         "Codex-Recovery-RU.txt": standalone(
-            intro, greeting, opening, gate, safety, ref("recover"),
+            intro, greeting, modes, opening, gate, safety, ref("recover"),
             "## 2. Сравнение версий\n\n" + section(find, "2. Сравнение версий"),
             platform, copies, backup, ref("brain"), report, templates=templates,
         ),
