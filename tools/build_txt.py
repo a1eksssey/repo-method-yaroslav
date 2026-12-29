@@ -115,7 +115,7 @@ def render(root):
             "## 2. Сравнение версий\n\n" + section(find, "2. Сравнение версий"),
             platform, copies, backup, ref("brain"), report, templates=templates,
         ),
-        "Dopolneniya.txt": standalone(ext_body, opening, gate, read(f"{EXT}/references/extensions.md")),
+        "Dopolneniya.txt": standalone(ext_body, read(f"{EXT}/references/extensions.md")),
     }
 
 
