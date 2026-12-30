@@ -1,4 +1,4 @@
-"""Build the four standalone prompts from trusted skill sources (Python 3.10+)."""
+"""Build the five standalone prompts from trusted skill sources (Python 3.10+)."""
 
 import argparse
 import os
@@ -9,7 +9,9 @@ import tempfile
 
 MAIN = "yaroslav-find-recover-project"
 EXT = "yaroslav-review-extensions"
-HEADER = "Перед запуском пройдите шаги из README"
+PRODUCT = "Понятный проект от Ярослава"
+DRAFT_PREFIX = "**Приоритет черновика:**"
+GUARDED_REFS = ("start", "new", "find", "recover")
 
 
 def secure_path(root, relative, *, missing=False):
@@ -65,7 +67,7 @@ def inline_source(text):
 
 
 def standalone(*parts, templates=None):
-    blocks = [HEADER, *(inline_source(part).strip() for part in parts)]
+    blocks = [inline_source(part).strip() for part in parts]
     if templates is not None:
         blocks.append(templates)
     text = "\n\n".join(blocks) + "\n"
@@ -76,17 +78,46 @@ def render(root):
     def read(relative):
         return secure_path(root, relative).read_text(encoding="utf-8").strip()
 
+    emergency = read("tools/emergency.rule")
+    if not emergency or "\n" in emergency:
+        raise ValueError("Emergency rule must be one nonempty line")
+
+    # These are literal copies, not links: they must survive a detached paste.
+    # Check before writing TXT, never rewrite the Markdown or YAML sources here.
+    copies_required = {
+        "README.md": 2, "PODGOTOVKA.md": 2, "WORK.md": 2,
+        f"{MAIN}/INSTALL.md": 3, f"{MAIN}/assets/templates.md": 4,
+        f"{MAIN}/SKILL.md": 1, f"{EXT}/SKILL.md": 1,
+        f"{MAIN}/agents/openai.yaml": 1, f"{EXT}/agents/openai.yaml": 1,
+        f"{EXT}/references/extensions.md": 1,
+        **{f"{MAIN}/references/{name}.md": 1 for name in GUARDED_REFS},
+    }
+    for relative, count in copies_required.items():
+        if read(relative).count(emergency) != count:
+            raise ValueError(f"Emergency rule missing or out of sync: {relative}")
+
+    def embedded(text):
+        # A combined prompt has its own leading rule; keep additional copies
+        # inside templates, which are detached from it.
+        rule = f"{emergency}\n\n"
+        if rule not in text:
+            raise ValueError("Expected an emergency paragraph in the embedded source")
+        return text.replace(rule, "", 1)
+
     def ref(name):
-        return read(f"{MAIN}/references/{name}.md")
+        source = read(f"{MAIN}/references/{name}.md")
+        return embedded(source) if name in GUARDED_REFS else source
 
     skill = read(f"{MAIN}/SKILL.md")
-    version, _ = versioned_body(skill)
+    version, body = versioned_body(skill)
+    draft = next(line for line in body.splitlines() if line.startswith(DRAFT_PREFIX))
     ext_version, ext_body = versioned_body(read(f"{EXT}/SKILL.md"))
     if ext_version != version:
         raise ValueError("Skill versions disagree")
 
     intro = (
-        f"Назови версию первой: {version}. Затем скажи приветствие ниже. "
+        f"{PRODUCT}. {version}. Если нет сообщения об утрате, удалении или повреждении файлов, "
+        "назови версию перед обычным приветствием. "
         "Говори простым русским языком, объясняй последствия, "
         "задавай по одному вопросу и жди ответа."
     )
@@ -94,6 +125,10 @@ def render(root):
     safety, report, copies, platform = (ref(name) for name in (
         "safety", "report", "copies", "platform"
     ))
+    urgent = (
+        "При утрате или повреждении данных до обычного старта дай предупреждение ниже и остановись.\n\n"
+        + copies.split("\n\n", 2)[1]
+    )
     opening_title = "До открытия первой папки"
     opening = f"## {opening_title}\n\n" + section(safety, opening_title)
     gate_title = "Допуск к файлам"
@@ -104,18 +139,30 @@ def render(root):
     restore = ref("restore")
     card_title = "Карточка копии"
     card = f"## {card_title}\n\n" + section(restore, card_title)
-    backup_heading = f"\n## {card_title}\n"
-    backup = "# Восстановление из копии\n" + backup_heading + restore.split(backup_heading, 1)[1]
+    backup = restore
+
+    modes = ref("modes")
+    new = ref("new")
+    # Start.txt has its own greeting, so drop the one that opens the idea route.
+    idea = new[new.index("# Новый проект из идеи"):]
+    start_intro = (
+        f"{PRODUCT}. {version}. "
+        "Веди разговор по-русски по правилам ниже, не пересказывай их."
+    )
 
     return {
-        "New.txt": standalone(intro, opening, gate, ref("new"), ref("brain"), templates=templates),
-        "Find.txt": standalone(intro, greeting, opening, gate, safety, find, platform, card, report),
+        "Start.txt": standalone(
+            emergency, start_intro, ref("start"), modes, idea, opening, gate, copies, platform,
+            templates=templates,
+        ),
+        "New.txt": standalone(emergency, draft, urgent, intro, modes, opening, gate, new, ref("brain"), templates=templates),
+        "Find.txt": standalone(emergency, draft, urgent, intro, greeting, modes, opening, gate, safety, find, platform, card, report),
         "Codex-Recovery-RU.txt": standalone(
-            intro, greeting, opening, gate, safety, ref("recover"),
+            emergency, draft, urgent, intro, greeting, modes, opening, gate, safety, ref("recover"),
             "## 2. Сравнение версий\n\n" + section(find, "2. Сравнение версий"),
             platform, copies, backup, ref("brain"), report, templates=templates,
         ),
-        "Dopolneniya.txt": standalone(ext_body, read(f"{EXT}/references/extensions.md")),
+        "Dopolneniya.txt": standalone(emergency, embedded(ext_body), embedded(read(f"{EXT}/references/extensions.md"))),
     }
 
 
